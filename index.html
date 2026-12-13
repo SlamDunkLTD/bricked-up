@@ -6,7 +6,7 @@
 <title>BrickedUp</title>
 <meta name="description" content="Smash matching bricks, chain big groups and clear the yard. A free brick-smashing puzzle game.">
 <meta name="theme-color" content="#161d2b">
-<meta name="build" content="2026-11-19.1">
+<meta name="build" content="2026-12-13.1">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
@@ -138,6 +138,22 @@ h3{margin:4px 0 0;font:400 13px/1 var(--display);letter-spacing:.06em;color:var(
 .foot a:hover,.foot a:focus-visible{color:var(--ink);text-decoration:underline}
 @media (max-width:420px){.legend{grid-template-columns:1fr}.hud{gap:6px}.stat{padding:7px 8px}}
 @media (max-height:520px){.card{padding:14px;gap:8px}.card h2{font-size:20px}.card .big{font-size:26px}.card p{font-size:14px;line-height:1.4}.card button{padding:10px 14px}}
+/* Start-card extras: Chill Mode + Christmas toggle. */
+.card .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card .row2 button{padding:11px 8px;font-size:14px}
+.card p.note{font-size:13px;color:var(--accent)}
+/* Chill Mode: no scoreboard, softer dusk glow. */
+html.chill{--bg-glow:#2b2850}
+html.chill .hud,html.chill .progress{display:none}
+html.chill .frame{background:repeating-linear-gradient(-45deg,#6f6aa8 0 14px,#2a2850 14px 28px)}
+/* Christmas theme: candy-cane frame, pine night, snow behind the page. */
+html.xmas{--bg:#101c18;--bg-glow:#27423a}
+html.xmas .frame{background:repeating-linear-gradient(-45deg,#c8242b 0 14px,#f4f1ea 14px 28px)}
+html.xmas .lu-title{color:#fff;text-shadow:0 4px 0 #8c1219}
+html.xmas .lu-bonus,html.xmas .lu-next b{color:#ff8d8d}
+html.xmas .bar i{background:repeating-linear-gradient(-45deg,#c8242b 0 8px,#f4f1ea 8px 16px)}
+#snow{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.wrap{position:relative;z-index:1}
 /* Chain pop: counts up in the middle of the board as each special in a chain fires. */
 .chainpop{position:absolute;z-index:42;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;opacity:0;font:400 clamp(30px,10vw,48px)/1 var(--display);color:#1b1406;background:var(--accent);padding:10px 18px 6px;border-radius:8px;box-shadow:0 6px 0 #9a5e0c,0 14px 30px rgba(0,0,0,.45);white-space:nowrap}
 .chainpop.hit{animation:chainHit .38s cubic-bezier(.2,1.8,.4,1) both}
@@ -192,6 +208,7 @@ h3{margin:4px 0 0;font:400 13px/1 var(--display);letter-spacing:.06em;color:var(
   <p>Rotate your phone</p>
   <span>This game sucks in landscape mode.</span>
 </div>
+<canvas id="snow" hidden aria-hidden="true"></canvas>
 <div class="wrap">
   <header>
     <h1 class="logo"><span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>Bricked<span class="a">Up</span></span></h1>
@@ -226,6 +243,11 @@ h3{margin:4px 0 0;font:400 13px/1 var(--display);letter-spacing:.06em;color:var(
           <div class="big" id="oBig" hidden></div>
           <p id="oText"></p>
           <button id="oBtn" type="button">Start</button>
+          <div class="row2">
+            <button id="chillBtn" class="ghost" type="button">Chill Mode</button>
+            <button id="xmasBtn" class="ghost" type="button" aria-pressed="false">Christmas: Off</button>
+          </div>
+          <p class="note" id="xmasNote" hidden>It's December. Try the Christmas theme!</p>
           <button id="lbBtn" class="ghost" type="button" hidden>Leaderboard</button>
         </div>
       </div>
@@ -252,6 +274,8 @@ h3{margin:4px 0 0;font:400 13px/1 var(--display);letter-spacing:.06em;color:var(
     <li><b>Head start.</b> Smash past the target and some of the extra bricks count toward the next level: half after level 1, a little less each level (never below 10%), up to a quarter of the next target. Save a big group for your last swing.</li>
     <li><b>Carry-over.</b> Up to 3 special bricks you haven't used come back on the next level in random spots.</li>
     <li><b>Hints.</b> You get 3 per level. A hint highlights the biggest group on the board.</li>
+    <li><b>Chill Mode.</b> From the start screen. No score, no swings, no game over. The board refills forever, so just smash. It never touches your best score or the leaderboard. Tap Done when you're ready to stop.</li>
+    <li><b>Christmas theme.</b> Festive bricks and snow, switched on from the start screen. Same game, same scores.</li>
   </ul>
     </div>
   </details>
@@ -262,7 +286,7 @@ h3{margin:4px 0 0;font:400 13px/1 var(--display);letter-spacing:.06em;color:var(
 (() => {
 'use strict';
 const COLS = 7, ROWS = 11, ASPECT = 2 / 3;
-const PAL = [
+const PAL_STD = [
   { name:'Cobalt',    base:'#2f6fd6', light:'#7fb0ff', dark:'#163a82', glyph:'circle'  },
   { name:'Tangerine', base:'#f07a1f', light:'#ffb466', dark:'#93400a', glyph:'tri'     },
   { name:'Moss',      base:'#4fa83a', light:'#95dc72', dark:'#245e18', glyph:'square'  },
@@ -270,6 +294,15 @@ const PAL = [
   { name:'Raspberry', base:'#d23a6e', light:'#ff86ad', dark:'#7a1538', glyph:'plus'    },
   { name:'Citron',    base:'#e0c22a', light:'#fff283', dark:'#857005', glyph:'star'    },
 ];
+const PAL_XMAS = [
+  { name:'Holly',   base:'#c8242b', light:'#ff8080', dark:'#6b0f14', glyph:'circle'  },
+  { name:'Pine',    base:'#1f7a3c', light:'#6fd08a', dark:'#0c3d1d', glyph:'tri'     },
+  { name:'Snow',    base:'#e4eaf2', light:'#ffffff', dark:'#97a6ba', glyph:'square'  },
+  { name:'Gold',    base:'#e0a91c', light:'#ffeb94', dark:'#835d06', glyph:'diamond' },
+  { name:'Ice',     base:'#46a3d6', light:'#a8e4ff', dark:'#1b5a82', glyph:'plus'    },
+  { name:'Berry',   base:'#8a2d6e', light:'#dc82bb', dark:'#4a1038', glyph:'star'    },
+];
+let PAL = PAL_STD, XMAS = false;
 const SPECIAL_KINDS = ['row','col','bomb','prism'];
 const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -387,14 +420,33 @@ if (/[?&]v=/.test(location.search)) { try { history.replaceState(null, '', '/');
 /* ---------- game flow ---------- */
 function newGame() {
   cancelSplash();
+  MODE = 'original'; setChill(false);
   S = { level: 1, score: 0, moves: 0, cleared: 0, target: 0, colors: 4, grid: [], phase: 'intro' };
   buildLevel(1);
-  showOverlay('BrickedUp', null,
+  showOverlay(XMAS ? 'Merry BrickedUp!' : 'BrickedUp', null,
     `Tap a group of two or more matching bricks to highlight it, then tap again to smash. Clear <strong>${S.target} bricks</strong> in <strong>${S.moves} swings</strong> to reach level 2.`,
     'Start level 1', () => { track('game-start', 'Game started'); S.phase = 'play'; hideOverlay(); canvas.focus({ preventScroll: true }); });
 }
+/* ---------- Chill Mode: endless, no score, no levels, no swings, no game over ---------- */
+function setChill(on) {
+  document.documentElement.classList.toggle('chill', on);
+  $('endBtn').textContent = on ? 'Done' : 'End game'; $('endBtn').classList.remove('warn');
+  if (master) master.gain.value = on ? 1.1 : 1.8;
+}
+const CHILL_LINES = ['Nice.', 'Smooth.', 'Ahh, satisfying.', 'Easy does it.', 'Soft landing.', 'Breathe out.', 'Crumble time.', 'So tidy.'];
+function startChill() {
+  cancelSplash();
+  MODE = 'chill'; // not a leaderboard mode, so nothing is ever submitted
+  S = { level: 1, score: 0, moves: 999, cleared: 0, target: 1e9, colors: 4, grid: [], phase: 'play', chill: true };
+  buildLevel(1);
+  setChill(true); hideOverlay(); updateHUD();
+  track('chill-start', 'Chill Mode started');
+  toast('Chill Mode. No score, no rush.');
+  canvas.focus({ preventScroll: true });
+}
+$('chillBtn').addEventListener('click', () => { audioInit(); startChill(); });
 function buildLevel(L, carried = [], headStart = 0) {
-  const cfg = levelCfg(L);
+  const cfg = S.chill ? { colors: 4, target: 1e9, moves: 999, iron: 0 } : levelCfg(L);
   Object.assign(S, { level: L, colors: cfg.colors, target: cfg.target, moves: cfg.moves, cleared: headStart });
   S.grid = [];
   for (let c = 0; c < COLS; c++) {
@@ -441,6 +493,7 @@ function shuffle(silent) {
 // Line clear bonus: 250 × level for each column or row left completely empty by one swing
 // (Drills and Sweepers included), doubled when more than one line empties at once.
 function lineBonus(c, r) {
+  if (S.chill) return 0;
   let cols = 0, rows = 0;
   for (let x = 0; x < COLS; x++) if (S.grid[x].every(cell => !cell)) cols++;
   for (let y = 0; y < ROWS; y++) if (S.grid.every(col => !col[y])) rows++;
@@ -478,12 +531,13 @@ function tap(c, r) {
 function useHint() {
   if (busy || !S || S.phase !== 'play') return;
   audioInit();
-  if (hintsLeft <= 0) { toast('No hints left this level'); return; }
+  if (hintsLeft <= 0 && !S.chill) { toast('No hints left this level'); return; }
   let bestP = null, bn = 1;
   for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) { const n = groupAt(c, r).length; if (n > bn) { bn = n; bestP = [c, r]; } }
   if (!bestP) for (let c = 0; c < COLS && !bestP; c++) for (let r = 0; r < ROWS; r++) { const cell = get(c, r); if (cell && cell.sp) { bestP = [c, r]; break; } }
   if (!bestP) return;
-  hintsLeft--; updateHUD(); track('hint-used', 'Hint used');
+  if (!S.chill) hintsLeft--;
+  updateHUD(); track('hint-used', 'Hint used');
   sel = makeSel(bestP[0], bestP[1]); sfx.tick();
   toast(sel.special ? 'Try this special brick' : 'Biggest group: ' + sel.cells.length + ' bricks');
 }
@@ -556,6 +610,7 @@ function smash(c, r) {
     toast({ row: 'Sweeper made!', col: 'Drill made!', bomb: 'Blast brick made!', prism: 'Prism made!' }[made]);
   }
   popup(c, r, '+' + pts, n >= 6);
+  if (S.chill && !made && n >= 5 && Math.random() < 0.4) toast(CHILL_LINES[Math.floor(Math.random() * CHILL_LINES.length)]);
   sfx.pop(n, k);
   collapse(); updateHUD();
 }
@@ -655,7 +710,7 @@ let splashTimers = [];
 function cancelSplash() { splashTimers.forEach(clearTimeout); splashTimers = []; const el = $('levelup'); if (el) { el.hidden = true; el.onclick = null; el.className = 'levelup'; } }
 function levelSplash(done, bonus, chips, next, onDone) {
   const el = $('levelup');
-  el.innerHTML = `<div class="lu-small">Level ${done}</div><div class="lu-title">Cleared!</div>` +
+  el.innerHTML = `<div class="lu-small">Level ${done}</div><div class="lu-title">${XMAS ? 'Ho ho ho!' : 'Cleared!'}</div>` +
     (bonus ? `<div class="lu-bonus"><span id="luNum">+0</span><small>swing bonus</small></div>` : '') +
     (chips.length ? `<div class="lu-chips">${chips.map((c, i) => `<span style="animation-delay:${0.75 + i * 0.12}s">${c}</span>`).join('')}</div>` : '') +
     `<div class="lu-next">Level <b>${done + 1}</b></div><div class="lu-goal">${next.target} bricks · ${next.moves} swings</div>`;
@@ -710,8 +765,8 @@ function updateHUD() {
   $('hProg').textContent = Math.min(S.cleared, S.target) + ' of ' + S.target;
   $('hBar').style.width = Math.min(100, S.cleared / S.target * 100) + '%';
   $('movesStat').classList.toggle('low', S.moves <= 5);
-  $('hintBtn').textContent = 'Hint (' + hintsLeft + ')';
-  $('hintBtn').disabled = hintsLeft <= 0;
+  $('hintBtn').textContent = S.chill ? 'Hint' : 'Hint (' + hintsLeft + ')';
+  $('hintBtn').disabled = !S.chill && hintsLeft <= 0;
 }
 let overlayAction = null;
 function showOverlay(title, big, html, btn, action) {
@@ -733,6 +788,7 @@ function toast(msg) {
 let endArmed = 0;
 $('endBtn').addEventListener('click', () => {
   if (!S || S.phase !== 'play') return;
+  if (S.chill) { newGame(); return; }
   if (!endArmed) {
     $('endBtn').textContent = 'Tap again to end'; $('endBtn').classList.add('warn');
     endArmed = setTimeout(disarmEnd, 2500);
@@ -740,7 +796,7 @@ $('endBtn').addEventListener('click', () => {
   }
   disarmEnd(); gameOver('Game ended');
 });
-function disarmEnd() { clearTimeout(endArmed); endArmed = 0; $('endBtn').textContent = 'End game'; $('endBtn').classList.remove('warn'); }
+function disarmEnd() { clearTimeout(endArmed); endArmed = 0; $('endBtn').textContent = S && S.chill ? 'Done' : 'End game'; $('endBtn').classList.remove('warn'); }
 
 /* ---------- input ---------- */
 function cellFromEvent(e) {
@@ -788,7 +844,7 @@ function burst(c, r, cell, big) {
       size: cw * (0.1 + Math.random() * 0.16), rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12, color: Math.random() < 0.35 ? light : colr });
   }
 }
-function popup(c, r, text, big) { popups.push({ x: (c + 0.5) * cw, y: (r + 0.5) * ch, text, life: 1.1, big }); }
+function popup(c, r, text, big) { if (S && S.chill) return; popups.push({ x: (c + 0.5) * cw, y: (r + 0.5) * ch, text, life: 1.1, big }); }
 
 /* ---------- sound (synthesized) ---------- */
 let actx = null, master = null, muted = false, unlocked = false;
@@ -800,7 +856,7 @@ function audioInit() {
     if (actx) {
       const comp = actx.createDynamicsCompressor();
       comp.threshold.value = -12; comp.knee.value = 6; comp.ratio.value = 4;
-      master = actx.createGain(); master.gain.value = 1.8;
+      master = actx.createGain(); master.gain.value = (S && S.chill) ? 1.1 : 1.8;
       master.connect(comp).connect(actx.destination);
     }
   }
@@ -836,6 +892,52 @@ function buzz(style, note) {
   if (!Haptics) return;
   try { (note ? Haptics.notification({ type: note }) : Haptics.impact({ style })).catch(() => {}); } catch (e) {}
 }
+/* ---------- Christmas theme (optional; looks only, gameplay and scores are the same) ---------- */
+let flakesPage = [], flakesBoard = [];
+const snowCv = $('snow'), snowCtx = snowCv.getContext('2d');
+let snowW = 0, snowH = 0;
+function makeFlakes(n, w, h) { return Array.from({ length: n }, () => ({ x: Math.random() * w, y: Math.random() * h, r: 0.8 + Math.random() * 2.2, v: 14 + Math.random() * 26, ph: Math.random() * 6.28, sw: 8 + Math.random() * 14 })); }
+function stepFlakes(a, dt, w, h) { for (const f of a) { f.y += f.v * dt; f.ph += dt * 0.8; if (f.y > h + 4) { f.y = -4; f.x = Math.random() * w; } } }
+function drawFlakes(g, a, alpha) { g.fillStyle = `rgba(255,255,255,${alpha})`; for (const f of a) { g.beginPath(); g.arc(f.x + Math.sin(f.ph) * f.sw, f.y, f.r, 0, 7); g.fill(); } }
+function sizeSnow() {
+  snowW = window.innerWidth; snowH = window.innerHeight;
+  const d = Math.min(2, window.devicePixelRatio || 1);
+  snowCv.width = Math.round(snowW * d); snowCv.height = Math.round(snowH * d);
+  snowCtx.setTransform(d, 0, 0, d, 0, 0);
+  flakesPage = makeFlakes(Math.round(Math.min(90, snowW * snowH / 14000)), snowW, snowH);
+}
+function snowTick(dt) {
+  if (!XMAS || reduceMotion) return;
+  stepFlakes(flakesPage, dt, snowW, snowH);
+  snowCtx.clearRect(0, 0, snowW, snowH);
+  drawFlakes(snowCtx, flakesPage, 0.55);
+}
+function boardSnowDraw(g, W, H, dt) {
+  if (!XMAS || reduceMotion) return;
+  if (!flakesBoard.length) flakesBoard = makeFlakes(16, W, H);
+  stepFlakes(flakesBoard, dt, W, H);
+  drawFlakes(g, flakesBoard, 0.4);
+}
+function setXmas(on, save) {
+  XMAS = on; PAL = on ? PAL_XMAS : PAL_STD;
+  document.documentElement.classList.toggle('xmas', on);
+  $('xmasBtn').textContent = 'Christmas: ' + (on ? 'On' : 'Off'); $('xmasBtn').setAttribute('aria-pressed', String(on));
+  $('xmasNote').hidden = true;
+  snowCv.hidden = !(on && !reduceMotion); snowCtx.clearRect(0, 0, snowW, snowH);
+  if (on && !flakesPage.length) sizeSnow();
+  flakesBoard = []; sprites.clear();
+  const t = document.querySelector('meta[name="theme-color"]'); if (t) t.content = on ? '#101c18' : '#161d2b';
+  if (S && S.phase === 'intro' && !S.chill) $('oTitle').textContent = on ? 'Merry BrickedUp!' : 'BrickedUp';
+  if (save) { try { localStorage.setItem('brickabrack-xmas', on ? '1' : '0'); } catch (e) {} track(on ? 'xmas-on' : 'xmas-off', 'Christmas theme ' + (on ? 'on' : 'off')); }
+}
+$('xmasBtn').addEventListener('click', () => setXmas(!XMAS, true));
+window.addEventListener('resize', () => { if (XMAS) sizeSnow(); });
+(function initTheme() {
+  let v = null; try { v = localStorage.getItem('brickabrack-xmas'); } catch (e) {}
+  if (v === '1') setXmas(true, false);
+  else if (v === null && new Date().getMonth() === 11) $('xmasNote').hidden = false; // gentle nudge in December, never auto-on
+})();
+
 /* ---------- Game Center leaderboards (iOS app only; the website has none) ----------
    Each play style gets its own leaderboard. Today there is one style, "Original". To add a style, add its
    leaderboard ID here (and create that leaderboard in App Store Connect), then set MODE when that style starts. */
@@ -843,9 +945,10 @@ const LEADERBOARDS = { original: 'brickedup.original' };
 let MODE = 'original';
 const GameCenter = NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.GameCenter;
 let gcReady = false;
-function gcSubmit(score) {
-  if (!GameCenter || !gcReady || !(score > 0)) return;
-  try { GameCenter.submitScore({ leaderboardId: LEADERBOARDS[MODE], score: Math.floor(score) }).catch(() => {}); } catch (e) {}
+function gcSubmit(score, mode = MODE) {
+  // Only modes with their own leaderboard submit. Chill Mode has none, so it never reaches Game Center.
+  if (!GameCenter || !gcReady || !(score > 0) || !LEADERBOARDS[mode]) return;
+  try { GameCenter.submitScore({ leaderboardId: LEADERBOARDS[mode], score: Math.floor(score) }).catch(() => {}); } catch (e) {}
 }
 if (GameCenter) {
   $('lbBtn').hidden = false;
@@ -861,7 +964,7 @@ if (GameCenter) {
   // Sign in quietly at launch (iOS shows its own welcome banner). Once signed in, send the saved best score,
   // so scores from games played offline or before the leaderboard existed still count. Game Center keeps the highest.
   try {
-    GameCenter.signIn().then(r => { gcReady = !!(r && r.authenticated); gcSubmit(best); }).catch(() => {});
+    GameCenter.signIn().then(r => { gcReady = !!(r && r.authenticated); gcSubmit(best, 'original'); }).catch(() => {});
   } catch (e) {}
 }
 const sfx = {
@@ -1030,7 +1133,7 @@ function update(dt) {
   beams = beams.filter(b => b.life > 0);
   if (shakeT > 0) shakeT = Math.max(0, shakeT - dt);
 }
-function draw() {
+function draw(dt = 0) {
   const W = cw * COLS, H = ch * ROWS;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -1087,6 +1190,7 @@ function draw() {
       ctx.fillStyle = `rgba(255,255,255,${a * 0.35})`; ctx.fillRect(0, 0, W, H);
     }
   }
+  boardSnowDraw(ctx, W, H, dt);
   // particles
   for (const p of particles) {
     ctx.save(); ctx.globalAlpha = Math.min(1, p.life * 2); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
@@ -1103,8 +1207,8 @@ function draw() {
   }
   ctx.globalAlpha = 1;
   // hover score tag
-  if (sel && !busy && S.phase === 'play') {
-    const txt = '+' + sel.pts + ((S.smashes || 0) < 3 ? '  tap again' : '');
+  if (sel && !busy && S.phase === 'play' && !(S.chill && (S.smashes || 0) >= 3)) {
+    const txt = S.chill ? ((S.smashes || 0) < 3 ? 'tap again' : '') : '+' + sel.pts + ((S.smashes || 0) < 3 ? '  tap again' : '');
     const x0 = (sel.c + 0.5) * cw, y = Math.max(ch * 0.5, sel.r * ch - ch * 0.35);
     ctx.font = `${Math.round(cw * 0.36)}px Bungee, Impact, sans-serif`;
     const tw = ctx.measureText(txt).width + cw * 0.3, x = Math.min(W - tw / 2 - 2, Math.max(tw / 2 + 2, x0));
@@ -1119,7 +1223,7 @@ function draw() {
 }
 function frame(t) {
   const dt = Math.min(0.05, (t - lastT) / 1000 || 0); lastT = t;
-  update(dt); draw();
+  update(dt); draw(dt); snowTick(dt);
   requestAnimationFrame(frame);
 }
 function drawLegend() {
