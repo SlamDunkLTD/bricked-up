@@ -76,6 +76,12 @@ brick,smash,collapse,puzzle,blocks,tap,chain,blast,offline,casual,colors,match,b
 
 ### What's New (only for later updates; leave empty on 1.0)
 
+Version 1.2:
+
+```
+Christmas theme and a new Chill Mode: endless, no score, just smashing.
+```
+
 Version 1.1:
 
 ```
